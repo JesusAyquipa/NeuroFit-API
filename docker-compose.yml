@@ -1,0 +1,16 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: neurofit_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: neurofit_db
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - neurofit_pgdata:/var/lib/postgresql/data
+
+volumes:
+  neurofit_pgdata:
