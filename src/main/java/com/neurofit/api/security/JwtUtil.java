@@ -1,41 +1,68 @@
 package com.neurofit.api.security;
 
+import com.neurofit.api.model.Rol;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.time.Duration;
 import java.util.Date;
 
+/**
+ * Genera y valida tokens JWT firmados con HMAC-SHA.
+ * La clave se lee de la propiedad {@code jwt.secret} (variable de entorno JWT_SECRET),
+ * codificada en Base64 y de al menos 256 bits. Nunca se guarda en el código.
+ */
 @Component
 public class JwtUtil {
 
-    // Clave secreta fuerte (mínimo 256 bits / 32 caracteres)
-    private static final String SECRET = "NeuroFitSecretKeySuperSegura1234567890!";
-    private final SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes());
-    
-    // 24 horas en milisegundos
-    private static final long EXPIRATION_TIME = 86400000L;
+    static final String CLAIM_ROL = "rol";
+    private static final int MIN_KEY_BYTES = 32;
 
-    public String generateToken(String username) {
+    private final SecretKey key;
+    private final Duration expiracion;
+
+    public JwtUtil(@Value("${jwt.secret}") String secretBase64,
+                   @Value("${jwt.expiration-minutes:480}") long expiracionMinutos) {
+        byte[] bytes;
+        try {
+            bytes = Decoders.BASE64.decode(secretBase64.trim());
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("JWT_SECRET debe estar codificada en Base64", e);
+        }
+        if (bytes.length < MIN_KEY_BYTES) {
+            throw new IllegalStateException("JWT_SECRET debe tener al menos 256 bits (32 bytes) antes de codificar en Base64");
+        }
+        this.key = Keys.hmacShaKeyFor(bytes);
+        this.expiracion = Duration.ofMinutes(expiracionMinutos);
+    }
+
+    public String generateToken(String correo, Rol rol) {
+        Date ahora = new Date();
         return Jwts.builder()
-                .subject(username)
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + EXPIRATION_TIME))
+                .subject(correo)
+                .claim(CLAIM_ROL, rol.name())
+                .issuedAt(ahora)
+                .expiration(new Date(ahora.getTime() + expiracion.toMillis()))
                 .signWith(key)
                 .compact();
     }
 
-    public String extractUsername(String token) {
-        return extractAllClaims(token).getSubject();
-    }
-
-    private Claims extractAllClaims(String token) {
+    /** Valida firma y expiración. Lanza {@link JwtException} si el token no es válido. */
+    public Claims validar(String token) {
         return Jwts.parser()
                 .verifyWith(key)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    public long getExpiracionSegundos() {
+        return expiracion.toSeconds();
     }
 }

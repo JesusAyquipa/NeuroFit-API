@@ -4,6 +4,7 @@ import com.neurofit.api.dto.CitaResponse;
 import com.neurofit.api.exception.OperacionNoPermitidaException;
 import com.neurofit.api.exception.RecursoNoEncontradoException;
 import com.neurofit.api.model.EstadoCita;
+import com.neurofit.api.model.Rol;
 import com.neurofit.api.security.JwtUtil;
 import com.neurofit.api.security.SecurityConfig;
 import com.neurofit.api.service.CitaService;
@@ -14,7 +15,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
@@ -31,6 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Prueba la capa web: validación con @Valid, traducción de errores del @ControllerAdvice y seguridad. */
 @WebMvcTest(CitaController.class)
 @Import({SecurityConfig.class, JwtUtil.class})
+@ActiveProfiles("test")
 class CitaControllerTest {
 
     @Autowired MockMvc mvc;
@@ -41,7 +45,7 @@ class CitaControllerTest {
 
     @BeforeEach
     void setUp() {
-        bearer = "Bearer " + jwtUtil.generateToken("admin@neurofit.pe");
+        bearer = "Bearer " + jwtUtil.generateToken("admin@neurofit.pe", Rol.ADMIN);
     }
 
     private static String json(String fechaHora, String motivo) {
@@ -132,10 +136,34 @@ class CitaControllerTest {
     }
 
     @Test
-    @DisplayName("sin token no se puede cancelar")
+    @DisplayName("sin token responde 401 con formato ApiError")
     void sinToken() throws Exception {
         mvc.perform(patch("/api/citas/5/cancelar"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.path").value("/api/citas/5/cancelar"));
         verify(service, never()).cancelar(any());
+    }
+
+    @Test
+    @DisplayName("token manipulado o mal formado responde 401")
+    void tokenInvalido() throws Exception {
+        // Mismo header y firma, pero payload cambiado (otro sujeto): la firma ya no coincide
+        String[] partes = bearer.substring(7).split("\\.");
+        String payloadFalso = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"sub\":\"intruso@x.com\",\"rol\":\"ADMIN\"}".getBytes());
+        mvc.perform(get("/api/citas").header("Authorization",
+                        "Bearer " + partes[0] + "." + payloadFalso + "." + partes[2]))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/citas").header("Authorization", "Bearer no-es-un-jwt"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("usuario autenticado sin rol ADMIN responde 403")
+    void sinRolAdmin() throws Exception {
+        mvc.perform(get("/api/citas").with(user("recepcion@neurofit.pe").roles("RECEPCION")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.mensaje").value("No tienes permisos para esta operación"));
     }
 }

@@ -2,33 +2,45 @@ package com.neurofit.api.controller;
 
 import com.neurofit.api.dto.AuthResponse;
 import com.neurofit.api.dto.LoginRequest;
+import com.neurofit.api.model.Rol;
 import com.neurofit.api.security.JwtUtil;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import jakarta.validation.Valid;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/auth")
-@Tag(name = "Autenticación", description = "Operaciones de login y generación de tokens JWT")
+@Tag(name = "Autenticación", description = "Login de administradores y emisión de tokens JWT")
 public class AuthController {
 
+    private final AuthenticationManager authenticationManager;
     private final JwtUtil jwtUtil;
 
-    public AuthController(JwtUtil jwtUtil) {
+    public AuthController(AuthenticationManager authenticationManager, JwtUtil jwtUtil) {
+        this.authenticationManager = authenticationManager;
         this.jwtUtil = jwtUtil;
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Iniciar sesión", description = "Valida las credenciales y devuelve un token JWT")
-    public ResponseEntity<?> login(@RequestBody LoginRequest request) {
-        // Validación en memoria
-        if ("admin@neurofit.pe".equals(request.correo()) && "admin123".equals(request.password())) {
-            String token = jwtUtil.generateToken(request.correo());
-            return ResponseEntity.ok(new AuthResponse(token));
-        }
+    @SecurityRequirements // público: no requiere token
+    @Operation(summary = "Iniciar sesión", description = "Valida correo y contraseña y devuelve un token JWT con el rol del usuario")
+    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
+        // Lanza BadCredentialsException (→ 401) si el correo no existe o la contraseña no coincide
+        Authentication auth = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(request.correo().trim(), request.password()));
 
-        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Credenciales incorrectas");
+        Rol rol = auth.getAuthorities().stream()
+                .map(a -> a.getAuthority().replaceFirst("^ROLE_", ""))
+                .map(Rol::valueOf)
+                .findFirst()
+                .orElseThrow();
+        String correo = auth.getName();
+        return new AuthResponse(jwtUtil.generateToken(correo, rol), "Bearer",
+                jwtUtil.getExpiracionSegundos(), correo, rol.name());
     }
 }

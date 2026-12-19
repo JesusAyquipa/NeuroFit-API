@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: neurofit_db
       POSTGRES_USER: admin
-      POSTGRES_PASSWORD: secret
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-secret}
     ports:
       - "5432:5432"
     volumes:

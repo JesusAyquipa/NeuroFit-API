@@ -88,6 +88,11 @@
 			<artifactId>spring-boot-starter-webmvc-test</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-test</artifactId>
+			<scope>test</scope>
+		</dependency>
 		<!-- Base de datos en memoria para que los tests no dependan de Docker -->
 		<dependency>
 			<groupId>com.h2database</groupId>

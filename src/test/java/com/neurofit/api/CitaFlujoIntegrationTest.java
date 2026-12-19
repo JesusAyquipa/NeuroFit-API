@@ -1,5 +1,6 @@
 package com.neurofit.api;
 
+import com.neurofit.api.model.Rol;
 import com.neurofit.api.model.Servicio;
 import com.neurofit.api.repository.ServicioRepository;
 import com.neurofit.api.security.JwtUtil;
@@ -33,7 +34,7 @@ class CitaFlujoIntegrationTest {
     @Test
     @DisplayName("ciclo de vida de una cita")
     void cicloDeVida() throws Exception {
-        String bearer = "Bearer " + jwtUtil.generateToken("admin@neurofit.pe");
+        String bearer = "Bearer " + jwtUtil.generateToken("admin@neurofit.pe", Rol.ADMIN);
         Servicio s = new Servicio();
         s.setNombre("Evaluación Inicial");
         s.setPrecio(80.0);

@@ -1,5 +1,6 @@
 package com.neurofit.api.security;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -12,6 +13,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.util.List;
 
@@ -20,35 +22,40 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
+    private final HandlerExceptionResolver exceptionResolver;
 
-    public SecurityConfig(JwtUtil jwtUtil) {
+    public SecurityConfig(JwtUtil jwtUtil,
+                          @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
         this.jwtAuthFilter = new JwtAuthFilter(jwtUtil);
+        this.exceptionResolver = exceptionResolver;
     }
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-            // Deshabilita CSRF ya que usaremos tokens
+            // API stateless con tokens: no hay cookies de sesión que proteger con CSRF
             .csrf(AbstractHttpConfigurer::disable)
-            // Configuración de CORS
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
-            // Gestión de sesiones Stateless
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            // Reglas de autorización
+            .httpBasic(AbstractHttpConfigurer::disable)
+            .formLogin(AbstractHttpConfigurer::disable)
             .authorizeHttpRequests(auth -> auth
-                // Rutas públicas de Swagger y errores
+                // Documentación y errores
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/docs", "/swagger-ui.html", "/error").permitAll()
-                // Permitir Login y POST a pacientes públicamente
+                // Rutas públicas que usa la web de pacientes
                 .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/pacientes").permitAll()
-                // Permitir GET a servicios públicamente
                 .requestMatchers(HttpMethod.GET, "/api/servicios").permitAll()
-                // Cualquier otra petición (ej: GET) debe estar autenticada
-                .anyRequest().authenticated()
+                // Todo lo demás es gestión: solo administradores
+                .anyRequest().hasRole("ADMIN")
             )
-            // Añadir el filtro JWT ANTES del filtro de autenticación estándar de Spring
+            // 401 / 403 con el mismo formato ApiError que el resto de errores (GlobalExceptionHandler)
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint((req, res, e) -> exceptionResolver.resolveException(req, res, null, e))
+                .accessDeniedHandler((req, res, e) -> exceptionResolver.resolveException(req, res, null, e))
+            )
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
-            
+
         return http.build();
     }
 
