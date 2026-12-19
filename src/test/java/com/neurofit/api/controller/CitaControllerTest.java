@@ -1,0 +1,141 @@
+package com.neurofit.api.controller;
+
+import com.neurofit.api.dto.CitaResponse;
+import com.neurofit.api.exception.OperacionNoPermitidaException;
+import com.neurofit.api.exception.RecursoNoEncontradoException;
+import com.neurofit.api.model.EstadoCita;
+import com.neurofit.api.security.JwtUtil;
+import com.neurofit.api.security.SecurityConfig;
+import com.neurofit.api.service.CitaService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDateTime;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Prueba la capa web: validación con @Valid, traducción de errores del @ControllerAdvice y seguridad. */
+@WebMvcTest(CitaController.class)
+@Import({SecurityConfig.class, JwtUtil.class})
+class CitaControllerTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired JwtUtil jwtUtil;
+    @MockitoBean CitaService service;
+
+    String bearer;
+
+    @BeforeEach
+    void setUp() {
+        bearer = "Bearer " + jwtUtil.generateToken("admin@neurofit.pe");
+    }
+
+    private static String json(String fechaHora, String motivo) {
+        return """
+                {"pacienteId":1,"servicioId":1,"fechaHora":"%s","motivo":"%s"}
+                """.formatted(fechaHora, motivo);
+    }
+
+    private static String fechaFutura() {
+        return LocalDateTime.now().plusDays(2).withNano(0).toString();
+    }
+
+    private static CitaResponse respuesta(EstadoCita estado) {
+        return new CitaResponse(5L, 1L, "Ana Torres", 1L, "Evaluación Inicial",
+                LocalDateTime.now().plusDays(2).withNano(0), "Control", estado);
+    }
+
+    @Test
+    @DisplayName("PUT válido devuelve 200 con la cita editada")
+    void editarOk() throws Exception {
+        when(service.actualizar(eq(5L), any())).thenReturn(respuesta(EstadoCita.PENDIENTE));
+
+        mvc.perform(put("/api/citas/5").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json(fechaFutura(), "Control")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(jsonPath("$.motivo").value("Control"))
+                .andExpect(jsonPath("$.estado").value("PENDIENTE"));
+    }
+
+    @Test
+    @DisplayName("PUT con fecha pasada y motivo vacío devuelve 400 con el detalle por campo")
+    void editarInvalido() throws Exception {
+        mvc.perform(put("/api/citas/5").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("2020-01-01T10:00:00", " ")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errores.fechaHora").value("La cita debe programarse en una fecha futura"))
+                .andExpect(jsonPath("$.errores.motivo").value("El motivo es obligatorio"))
+                .andExpect(jsonPath("$.path").value("/api/citas/5"));
+        verify(service, never()).actualizar(any(), any());
+    }
+
+    @Test
+    @DisplayName("JSON mal formado devuelve 400")
+    void jsonMalFormado() throws Exception {
+        mvc.perform(post("/api/citas").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"pacienteId\": \"uno\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").exists());
+    }
+
+    @Test
+    @DisplayName("PATCH cancelar devuelve 200 con estado CANCELADA")
+    void cancelarOk() throws Exception {
+        when(service.cancelar(5L)).thenReturn(respuesta(EstadoCita.CANCELADA));
+
+        mvc.perform(patch("/api/citas/5/cancelar").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("CANCELADA"));
+    }
+
+    @Test
+    @DisplayName("cancelar una cita ya cancelada devuelve 409")
+    void cancelarDosVeces() throws Exception {
+        when(service.cancelar(5L)).thenThrow(new OperacionNoPermitidaException("La cita ya está cancelada"));
+
+        mvc.perform(patch("/api/citas/5/cancelar").header("Authorization", bearer))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.mensaje").value("La cita ya está cancelada"));
+    }
+
+    @Test
+    @DisplayName("cita inexistente devuelve 404")
+    void noEncontrada() throws Exception {
+        when(service.obtener(404L)).thenThrow(new RecursoNoEncontradoException("Cita", 404L));
+
+        mvc.perform(get("/api/citas/404").header("Authorization", bearer))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.mensaje").value("No se encontró Cita con id 404"));
+    }
+
+    @Test
+    @DisplayName("id no numérico devuelve 400")
+    void idInvalido() throws Exception {
+        mvc.perform(get("/api/citas/abc").header("Authorization", bearer))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("sin token no se puede cancelar")
+    void sinToken() throws Exception {
+        mvc.perform(patch("/api/citas/5/cancelar"))
+                .andExpect(status().isForbidden());
+        verify(service, never()).cancelar(any());
+    }
+}

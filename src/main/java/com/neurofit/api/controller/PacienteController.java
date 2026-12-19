@@ -1,61 +1,37 @@
 package com.neurofit.api.controller;
 
-import com.neurofit.api.dto.PacienteDTO;
-import com.neurofit.api.mapper.PacienteMapper;
-import com.neurofit.api.model.Paciente;
-import com.neurofit.api.repository.PacienteRepository;
+import com.neurofit.api.dto.PacienteRequest;
+import com.neurofit.api.dto.PacienteResponse;
+import com.neurofit.api.service.PacienteService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/pacientes")
 @Tag(name = "Pacientes", description = "Operaciones relacionadas con los pacientes de la clínica")
 public class PacienteController {
 
-    private final PacienteRepository repository;
-    private final PacienteMapper mapper;
+    private final PacienteService service;
 
-    // Inyección de dependencias a través del constructor
-    public PacienteController(PacienteRepository repository, PacienteMapper mapper) {
-        this.repository = repository;
-        this.mapper = mapper;
+    public PacienteController(PacienteService service) {
+        this.service = service;
     }
 
-    // Método GET para listar todos los pacientes
     @GetMapping
-    public List<Paciente> listarTodos() {
-        return repository.findAll();
+    @Operation(summary = "Listar pacientes")
+    public List<PacienteResponse> listar() {
+        return service.listar();
     }
 
-    // Método POST para registrar un nuevo paciente o actualizarlo si el DNI ya existe
     @PostMapping
-    @Operation(summary = "Registra o actualiza un paciente", description = "Recibe un DTO de paciente. Si el DNI ya existe, actualiza sus datos de contacto. Si no, crea un nuevo registro.")
-    public ResponseEntity<PacienteDTO> registrar(@RequestBody PacienteDTO pacienteDTO) {
-        Optional<Paciente> pacienteExistente = repository.findByDni(pacienteDTO.dni());
-        Paciente pacienteGuardado;
-
-        if (pacienteExistente.isPresent()) {
-            Paciente p = pacienteExistente.get();
-            p.setNombre(pacienteDTO.nombre());
-            p.setApellidos(pacienteDTO.apellidos());
-            p.setTelefono(pacienteDTO.telefono());
-            p.setCorreo(pacienteDTO.correo());
-            p.setFechaNacimiento(pacienteDTO.fechaNacimiento());
-            
-            // Actualiza y guarda
-            pacienteGuardado = repository.save(p);
-        } else {
-            // Convierte de DTO a entidad y guarda el nuevo paciente
-            Paciente nuevoPaciente = mapper.toEntity(pacienteDTO);
-            pacienteGuardado = repository.save(nuevoPaciente);
-        }
-
-        // Convierte la entidad guardada a DTO y la devuelve con status 200 OK
-        return ResponseEntity.ok(mapper.toDTO(pacienteGuardado));
+    @Operation(summary = "Registra o actualiza un paciente",
+            description = "Si el DNI ya existe, actualiza sus datos de contacto. Si no, crea un nuevo registro.")
+    public ResponseEntity<PacienteResponse> registrar(@Valid @RequestBody PacienteRequest request) {
+        return ResponseEntity.ok(service.registrarOActualizar(request));
     }
 }
