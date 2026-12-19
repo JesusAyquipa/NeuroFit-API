@@ -52,15 +52,22 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /**
+     * Única configuración CORS de la API. Spring Security la aplica antes que
+     * cualquier otro filtro, así que las peticiones preflight (OPTIONS) del
+     * frontend no son bloqueadas por la autenticación.
+     * Permite NeuroFit-WEB (Live Server, :5500) y NeuroFit-Admin (Vite, :5173)
+     * en cualquier puerto de localhost / 127.0.0.1.
+     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("*"));
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-        
+        configuration.setAllowedOriginPatterns(List.of("http://localhost:*", "http://127.0.0.1:*"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("*"));
+
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
+        source.registerCorsConfiguration("/api/**", configuration);
         return source;
     }
 }

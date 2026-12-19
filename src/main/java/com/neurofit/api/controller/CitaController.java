@@ -20,7 +20,6 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/citas")
-@CrossOrigin(origins = "*")
 @Tag(name = "Citas", description = "Operaciones para agendar y listar citas médicas")
 public class CitaController {
 

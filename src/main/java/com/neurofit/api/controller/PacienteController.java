@@ -14,7 +14,6 @@ import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/pacientes")
-@CrossOrigin(origins = "*")
 @Tag(name = "Pacientes", description = "Operaciones relacionadas con los pacientes de la clínica")
 public class PacienteController {
 
