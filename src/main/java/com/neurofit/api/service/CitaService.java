@@ -2,20 +2,26 @@ package com.neurofit.api.service;
 
 import com.neurofit.api.dto.CitaRequest;
 import com.neurofit.api.dto.CitaResponse;
+import com.neurofit.api.dto.ResumenCitas;
 import com.neurofit.api.exception.OperacionNoPermitidaException;
 import com.neurofit.api.exception.RecursoNoEncontradoException;
+import com.neurofit.api.exception.SolicitudInvalidaException;
 import com.neurofit.api.mapper.CitaMapper;
 import com.neurofit.api.model.Cita;
 import com.neurofit.api.model.EstadoCita;
 import com.neurofit.api.model.Paciente;
 import com.neurofit.api.model.Servicio;
 import com.neurofit.api.repository.CitaRepository;
+import com.neurofit.api.repository.CitaSpecs;
 import com.neurofit.api.repository.PacienteRepository;
 import com.neurofit.api.repository.ServicioRepository;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -25,18 +31,38 @@ public class CitaService {
     private final PacienteRepository pacienteRepository;
     private final ServicioRepository servicioRepository;
     private final CitaMapper mapper;
+    private final Clock clock;
 
     public CitaService(CitaRepository citaRepository, PacienteRepository pacienteRepository,
-                       ServicioRepository servicioRepository, CitaMapper mapper) {
+                       ServicioRepository servicioRepository, CitaMapper mapper, Clock clock) {
         this.citaRepository = citaRepository;
         this.pacienteRepository = pacienteRepository;
         this.servicioRepository = servicioRepository;
         this.mapper = mapper;
+        this.clock = clock;
+    }
+
+    /** Lista las citas ordenadas por fecha. Los filtros nulos se ignoran; las fechas son inclusivas. */
+    @Transactional(readOnly = true)
+    public List<CitaResponse> listar(EstadoCita estado, LocalDate desde, LocalDate hasta) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new SolicitudInvalidaException("La fecha 'desde' no puede ser posterior a 'hasta'");
+        }
+        Specification<Cita> filtro = Specification.allOf(
+                CitaSpecs.conEstado(estado), CitaSpecs.desde(desde), CitaSpecs.hasta(hasta));
+        return citaRepository.findAll(filtro, Sort.by("fechaHora")).stream().map(mapper::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<CitaResponse> listar() {
-        return citaRepository.findAll(Sort.by("fechaHora")).stream().map(mapper::toResponse).toList();
+    public ResumenCitas resumen() {
+        LocalDate hoy = LocalDate.now(clock);
+        return new ResumenCitas(
+                citaRepository.countByEstado(EstadoCita.PENDIENTE),
+                citaRepository.countByFechaHoraGreaterThanEqualAndFechaHoraLessThanAndEstadoNot(
+                        hoy.atStartOfDay(), hoy.plusDays(1).atStartOfDay(), EstadoCita.CANCELADA),
+                citaRepository.countByEstado(EstadoCita.CANCELADA),
+                citaRepository.count(),
+                pacienteRepository.count());
     }
 
     @Transactional(readOnly = true)

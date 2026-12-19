@@ -53,7 +53,8 @@ usuarios  (id, correo UNIQUE, password_hash, rol, activo)
 | GET    | `/api/pacientes`                   | ADMIN    | Lista todos los pacientes                                    |
 | GET    | `/api/servicios`                   | Público  | Lista el catálogo de servicios                               |
 | POST   | `/api/servicios`                   | ADMIN    | Crea un servicio                                             |
-| GET    | `/api/citas`                       | ADMIN    | Lista todas las citas, ordenadas por fecha                   |
+| GET    | `/api/citas`                       | ADMIN    | Lista citas por fecha. Filtros opcionales: `?estado=PENDIENTE&desde=2026-12-01&hasta=2026-12-31` |
+| GET    | `/api/citas/resumen`               | ADMIN    | Totales: pendientes, de hoy (sin canceladas), canceladas, total y pacientes |
 | GET    | `/api/citas/{id}`                  | ADMIN    | Obtiene una cita                                             |
 | POST   | `/api/citas`                       | ADMIN    | Agenda una cita `PENDIENTE` (responde 201)                   |
 | PUT    | `/api/citas/{id}`                  | ADMIN    | Edita paciente, servicio, fecha y motivo                     |

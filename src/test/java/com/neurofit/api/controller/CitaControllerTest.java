@@ -136,6 +136,28 @@ class CitaControllerTest {
     }
 
     @Test
+    @DisplayName("GET /api/citas pasa los filtros de estado y fechas al servicio")
+    void listarConFiltros() throws Exception {
+        when(service.listar(EstadoCita.PENDIENTE, java.time.LocalDate.of(2026, 12, 1), java.time.LocalDate.of(2026, 12, 31)))
+                .thenReturn(java.util.List.of(respuesta(EstadoCita.PENDIENTE)));
+
+        mvc.perform(get("/api/citas").param("estado", "PENDIENTE").param("desde", "2026-12-01").param("hasta", "2026-12-31")
+                        .header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].estado").value("PENDIENTE"));
+    }
+
+    @Test
+    @DisplayName("estado o fecha con formato inválido devuelven 400")
+    void filtrosInvalidos() throws Exception {
+        mvc.perform(get("/api/citas").param("estado", "ATENDIDA").header("Authorization", bearer))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.mensaje").value("Valor inválido para 'estado': ATENDIDA"));
+        mvc.perform(get("/api/citas").param("desde", "18/12/2026").header("Authorization", bearer))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("sin token responde 401 con formato ApiError")
     void sinToken() throws Exception {
         mvc.perform(patch("/api/citas/5/cancelar"))

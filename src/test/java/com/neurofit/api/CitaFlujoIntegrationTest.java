@@ -92,6 +92,22 @@ class CitaFlujoIntegrationTest {
                         .content(cuerpo.formatted(pacienteId, servicioId, fecha, "Otro cambio")))
                 .andExpect(status().isConflict());
 
+        // Filtros y resumen contra la base real (H2)
+        String dia = fecha.substring(0, 10);
+        mvc.perform(get("/api/citas").param("estado", "CANCELADA").param("desde", dia).param("hasta", dia)
+                        .header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/citas").param("estado", "PENDIENTE").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/citas/resumen").header("Authorization", bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.canceladas").value(1))
+                .andExpect(jsonPath("$.pendientes").value(0))
+                .andExpect(jsonPath("$.total").value(1))
+                .andExpect(jsonPath("$.pacientes").value(1));
+
         mvc.perform(get("/api/citas/paciente/" + pacienteId).header("Authorization", bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].estado").value("CANCELADA"));

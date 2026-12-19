@@ -21,7 +21,13 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.neurofit.api.dto.ResumenCitas;
+import com.neurofit.api.exception.SolicitudInvalidaException;
+
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +42,9 @@ class CitaServiceTest {
     @Mock PacienteRepository pacienteRepository;
     @Mock ServicioRepository servicioRepository;
 
+    static final LocalDate HOY = LocalDate.of(2026, 12, 18);
+    final Clock reloj = Clock.fixed(HOY.atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
+
     CitaService service;
     Paciente paciente;
     Servicio servicio;
@@ -43,7 +52,7 @@ class CitaServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CitaService(citaRepository, pacienteRepository, servicioRepository, new CitaMapper());
+        service = new CitaService(citaRepository, pacienteRepository, servicioRepository, new CitaMapper(), reloj);
         paciente = new Paciente();
         paciente.setId(1L);
         paciente.setNombre("Ana");
@@ -139,6 +148,27 @@ class CitaServiceTest {
         when(citaRepository.findById(404L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.cancelar(404L)).isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    @DisplayName("resumen cuenta las citas de hoy desde las 00:00 hasta las 00:00 del día siguiente, sin canceladas")
+    void resumen() {
+        when(citaRepository.countByEstado(EstadoCita.PENDIENTE)).thenReturn(4L);
+        when(citaRepository.countByEstado(EstadoCita.CANCELADA)).thenReturn(2L);
+        when(citaRepository.countByFechaHoraGreaterThanEqualAndFechaHoraLessThanAndEstadoNot(
+                HOY.atStartOfDay(), HOY.plusDays(1).atStartOfDay(), EstadoCita.CANCELADA)).thenReturn(3L);
+        when(citaRepository.count()).thenReturn(9L);
+        when(pacienteRepository.count()).thenReturn(7L);
+
+        assertThat(service.resumen()).isEqualTo(new ResumenCitas(4, 3, 2, 9, 7));
+    }
+
+    @Test
+    @DisplayName("listar con un rango de fechas invertido lanza SolicitudInvalida")
+    void rangoInvertido() {
+        assertThatThrownBy(() -> service.listar(null, HOY, HOY.minusDays(1)))
+                .isInstanceOf(SolicitudInvalidaException.class);
+        verifyNoInteractions(citaRepository);
     }
 
     private CitaRequest request(Long pacienteId, Long servicioId, String motivo) {
