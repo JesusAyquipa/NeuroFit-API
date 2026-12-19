@@ -37,6 +37,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, "Hay campos con errores", req, errores);
     }
 
+    @ExceptionHandler(CampoInvalidoException.class)
+    public ResponseEntity<ApiError> campoInvalido(CampoInvalidoException ex, HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, "Hay campos con errores", req, Map.of(ex.getCampo(), ex.getMessage()));
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> jsonInvalido(HttpMessageNotReadableException ex, HttpServletRequest req) {
         return build(HttpStatus.BAD_REQUEST, "El cuerpo de la petición no es un JSON válido o tiene tipos incorrectos", req, null);

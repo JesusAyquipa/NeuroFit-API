@@ -77,16 +77,28 @@ class CitaControllerTest {
     }
 
     @Test
-    @DisplayName("PUT con fecha pasada y motivo vacío devuelve 400 con el detalle por campo")
+    @DisplayName("PUT con motivo vacío y sin fecha devuelve 400 con el detalle por campo")
     void editarInvalido() throws Exception {
         mvc.perform(put("/api/citas/5").header("Authorization", bearer)
-                        .contentType(MediaType.APPLICATION_JSON).content(json("2020-01-01T10:00:00", " ")))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"pacienteId\":1,\"servicioId\":1,\"motivo\":\" \"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.errores.fechaHora").value("La cita debe programarse en una fecha futura"))
+                .andExpect(jsonPath("$.errores.fechaHora").value("La fecha y hora son obligatorias"))
                 .andExpect(jsonPath("$.errores.motivo").value("El motivo es obligatorio"))
                 .andExpect(jsonPath("$.path").value("/api/citas/5"));
         verify(service, never()).actualizar(any(), any());
+    }
+
+    @Test
+    @DisplayName("una fecha pasada rechazada por el servicio llega como error del campo fechaHora")
+    void fechaPasada() throws Exception {
+        when(service.agendar(any())).thenThrow(
+                new com.neurofit.api.exception.CampoInvalidoException("fechaHora", "La cita debe programarse en una fecha futura"));
+
+        mvc.perform(post("/api/citas").header("Authorization", bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(json("2020-01-01T10:00:00", "Control")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errores.fechaHora").value("La cita debe programarse en una fecha futura"));
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.neurofit.api.service;
 
 import com.neurofit.api.dto.CitaRequest;
 import com.neurofit.api.dto.CitaResponse;
+import com.neurofit.api.exception.CampoInvalidoException;
 import com.neurofit.api.exception.OperacionNoPermitidaException;
 import com.neurofit.api.exception.RecursoNoEncontradoException;
 import com.neurofit.api.mapper.CitaMapper;
@@ -148,6 +149,42 @@ class CitaServiceTest {
         when(citaRepository.findById(404L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.cancelar(404L)).isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    @DisplayName("agendar en una fecha pasada lanza CampoInvalido sobre fechaHora")
+    void agendarEnElPasado() {
+        CitaRequest req = new CitaRequest(1L, 1L, HOY.atTime(8, 0), "Tarde");
+
+        assertThatThrownBy(() -> service.agendar(req))
+                .isInstanceOf(CampoInvalidoException.class)
+                .extracting("campo").isEqualTo("fechaHora");
+        verifyNoInteractions(citaRepository);
+    }
+
+    @Test
+    @DisplayName("se puede corregir el motivo de una cita ya pasada si no se cambia la fecha")
+    void editarCitaPasadaSinCambiarFecha() {
+        Cita cita = cita(EstadoCita.CONFIRMADA);
+        cita.setFechaHora(HOY.atTime(8, 30)); // anterior a las 9:00 del reloj fijo
+        when(citaRepository.findById(5L)).thenReturn(Optional.of(cita));
+        when(pacienteRepository.findById(1L)).thenReturn(Optional.of(paciente));
+        when(servicioRepository.findById(1L)).thenReturn(Optional.of(servicio));
+        when(citaRepository.save(cita)).thenReturn(cita);
+
+        CitaResponse r = service.actualizar(5L, new CitaRequest(1L, 1L, HOY.atTime(8, 30), "Motivo corregido"));
+
+        assertThat(r.motivo()).isEqualTo("Motivo corregido");
+    }
+
+    @Test
+    @DisplayName("mover una cita a una fecha pasada lanza CampoInvalido")
+    void moverAlPasado() {
+        when(citaRepository.findById(5L)).thenReturn(Optional.of(cita(EstadoCita.PENDIENTE)));
+
+        assertThatThrownBy(() -> service.actualizar(5L, new CitaRequest(1L, 1L, HOY.minusDays(1).atTime(10, 0), "Cambio")))
+                .isInstanceOf(CampoInvalidoException.class);
+        verify(citaRepository, never()).save(any());
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.neurofit.api.service;
 import com.neurofit.api.dto.CitaRequest;
 import com.neurofit.api.dto.CitaResponse;
 import com.neurofit.api.dto.ResumenCitas;
+import com.neurofit.api.exception.CampoInvalidoException;
 import com.neurofit.api.exception.OperacionNoPermitidaException;
 import com.neurofit.api.exception.RecursoNoEncontradoException;
 import com.neurofit.api.exception.SolicitudInvalidaException;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -80,19 +82,26 @@ public class CitaService {
 
     @Transactional
     public CitaResponse agendar(CitaRequest request) {
+        exigirFechaFutura(request.fechaHora());
         Cita cita = new Cita();
         aplicar(request, cita);
         cita.setEstado(EstadoCita.PENDIENTE);
         return mapper.toResponse(citaRepository.save(cita));
     }
 
-    /** Edita paciente, servicio, fecha y motivo. No se permite sobre citas canceladas o completadas. */
+    /**
+     * Edita paciente, servicio, fecha y motivo. No se permite sobre citas canceladas o completadas.
+     * Si se cambia la fecha, la nueva debe ser futura; si no, se puede corregir una cita ya pasada.
+     */
     @Transactional
     public CitaResponse actualizar(Long id, CitaRequest request) {
         Cita cita = buscar(id);
         if (cita.getEstado() == EstadoCita.CANCELADA || cita.getEstado() == EstadoCita.COMPLETADA) {
             throw new OperacionNoPermitidaException(
                     "No se puede editar una cita en estado " + cita.getEstado());
+        }
+        if (!request.fechaHora().equals(cita.getFechaHora())) {
+            exigirFechaFutura(request.fechaHora());
         }
         aplicar(request, cita);
         return mapper.toResponse(citaRepository.save(cita));
@@ -108,6 +117,12 @@ public class CitaService {
             default -> cita.setEstado(EstadoCita.CANCELADA);
         }
         return mapper.toResponse(citaRepository.save(cita));
+    }
+
+    private void exigirFechaFutura(LocalDateTime fechaHora) {
+        if (!fechaHora.isAfter(LocalDateTime.now(clock))) {
+            throw new CampoInvalidoException("fechaHora", "La cita debe programarse en una fecha futura");
+        }
     }
 
     private void aplicar(CitaRequest request, Cita cita) {

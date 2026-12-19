@@ -88,10 +88,11 @@ curl -X POST http://localhost:8080/api/citas \
 - No se puede editar una cita `CANCELADA` o `COMPLETADA` → **409 Conflict**.
 - No se puede cancelar una cita ya cancelada o completada → **409 Conflict**.
 - El paciente y el servicio deben existir → **404 Not Found**.
+- Al agendar, la fecha debe ser futura. Al editar, solo se exige si se cambia la fecha: así se puede corregir el motivo de una cita que ya pasó → **400** con el error en `fechaHora`.
 
 ## Validaciones y errores
 
-Las peticiones se validan con `@Valid`: campos obligatorios, formato de documento (8–15 letras o números), teléfono, correo, fecha de la cita en el futuro, longitudes máximas… Todas las respuestas de error tienen el mismo formato:
+Las peticiones se validan con `@Valid`: campos obligatorios, formato de documento (8–15 letras o números), teléfono, correo, longitudes máximas… Todas las respuestas de error tienen el mismo formato:
 
 ```json
 {
