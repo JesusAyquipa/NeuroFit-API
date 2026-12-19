@@ -14,11 +14,12 @@ public class Cita {
     @Column(name = "fecha_hora", nullable = false)
     private LocalDateTime fechaHora;
 
-    @Column(nullable = false, length = 50)
-    private String estado;
+    @Column(nullable = false, length = 255)
+    private String motivo;
 
-    @Column(columnDefinition = "TEXT")
-    private String notas;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private EstadoCita estado = EstadoCita.PENDIENTE;
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "paciente_id", nullable = false)
@@ -31,18 +32,18 @@ public class Cita {
     public Cita() {
     }
 
-    // Getters y Setters
+    // --- Getters y Setters ---
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     
     public LocalDateTime getFechaHora() { return fechaHora; }
     public void setFechaHora(LocalDateTime fechaHora) { this.fechaHora = fechaHora; }
     
-    public String getEstado() { return estado; }
-    public void setEstado(String estado) { this.estado = estado; }
+    public String getMotivo() { return motivo; }
+    public void setMotivo(String motivo) { this.motivo = motivo; }
     
-    public String getNotas() { return notas; }
-    public void setNotas(String notas) { this.notas = notas; }
+    public EstadoCita getEstado() { return estado; }
+    public void setEstado(EstadoCita estado) { this.estado = estado; }
     
     public Paciente getPaciente() { return paciente; }
     public void setPaciente(Paciente paciente) { this.paciente = paciente; }

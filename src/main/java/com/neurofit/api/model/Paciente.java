@@ -1,7 +1,9 @@
 package com.neurofit.api.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.LocalDate;
+import java.util.List;
 
 @Entity
 @Table(name = "pacientes")
@@ -29,12 +31,15 @@ public class Paciente {
     @Column(name = "fecha_nacimiento")
     private LocalDate fechaNacimiento;
 
+    @OneToMany(mappedBy = "paciente", cascade = CascadeType.ALL)
+    @JsonIgnore
+    private List<Cita> citas;
+
     // Constructor vacío (obligatorio para que Spring funcione por detrás)
     public Paciente() {
     }
 
     // --- Getters y Setters ---
-    // (En VS Code puedes generarlos dando clic derecho -> Source Action -> Generate Getters and Setters)
     
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -50,4 +55,7 @@ public class Paciente {
     public void setCorreo(String correo) { this.correo = correo; }
     public LocalDate getFechaNacimiento() { return fechaNacimiento; }
     public void setFechaNacimiento(LocalDate fechaNacimiento) { this.fechaNacimiento = fechaNacimiento; }
+    
+    public List<Cita> getCitas() { return citas; }
+    public void setCitas(List<Cita> citas) { this.citas = citas; }
 }
